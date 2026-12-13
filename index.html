@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Drive Import - Google sign-in</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f6fb; color: #1b1d24; }
+  .box { background: #fff; border: 1px solid rgba(20,24,40,.1); border-radius: 16px; padding: 28px; width: 340px;
+    text-align: center; box-shadow: 0 4px 16px rgba(16,24,40,.08); }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  p { font-size: 13px; color: #6b7180; line-height: 1.5; margin: 0 0 18px; }
+  button { width: 100%; height: 42px; border: 0; border-radius: 12px; font: inherit; font-weight: 700; color: #fff;
+    background: linear-gradient(120deg, #6d5dfc, #22c3f0); cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #msg { margin-top: 14px; font-size: 12px; color: #6b7180; min-height: 16px; }
+  #msg.err { color: #b42318; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Drive Import: Google sign-in</h1>
+  <p>Apne official Google account se login karo. Plugin sirf Drive ki read-only access lega.</p>
+  <button id="go" disabled>Sign in with Google</button>
+  <div id="msg">Loading...</div>
+</div>
+<script>
+// ---- Apna OAuth Web client ID yahan daalo ----
+const CLIENT_ID = '196623020287-t7eqnnlocr1mv2hghqsl9d1bok743soe.apps.googleusercontent.com';
+const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+
+const msg = document.getElementById('msg');
+const btn = document.getElementById('go');
+const fail = (t) => { msg.textContent = t; msg.className = 'err'; };
+
+let client = null;
+
+function initClient() {
+  if (!window.google || !google.accounts || !google.accounts.oauth2) {
+    fail('Google login load nahi hua. Internet check karke page reload karo.');
+    return false;
+  }
+  client = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPE,
+    callback: (resp) => {
+      if (resp.error || !resp.access_token) {
+        fail('Sign-in nahi hua' + (resp.error ? ': ' + resp.error : ''));
+        return;
+      }
+      msg.className = '';
+      msg.textContent = 'Sign-in ho gaya. Plugin par wapas ja rahe hain...';
+      if (window.opener) {
+        // Token sirf usi window ko jaata hai jisne ye popup khola (Figma plugin)
+        window.opener.postMessage({ type: 'drive-token', token: resp.access_token, expires_in: resp.expires_in }, '*');
+        setTimeout(() => window.close(), 600);
+      } else {
+        msg.textContent = 'Ye page plugin ke through khulna chahiye.';
+      }
+    },
+  });
+  btn.disabled = false;
+  msg.textContent = 'Neeche button dabao.';
+  return true;
+}
+
+btn.addEventListener('click', () => {
+  if (!client && !initClient()) return;
+  client.requestAccessToken({ prompt: 'select_account' });
+});
+
+// GIS script load hone ka wait
+let tries = 0;
+const wait = setInterval(() => {
+  tries++;
+  if (window.google && google.accounts && google.accounts.oauth2) { clearInterval(wait); initClient(); }
+  else if (tries > 50) { clearInterval(wait); fail('Google login load nahi hua.'); }
+}, 200);
+</script>
+</body>
+</html>
